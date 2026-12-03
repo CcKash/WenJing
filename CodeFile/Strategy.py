@@ -1,11 +1,7 @@
 # WenJing（问荆）— 交易策略、扫描与下单相关逻辑
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
+
 
 import pandas as pd
 import numpy as np
@@ -24,18 +20,19 @@ _TEMP_DIR = Path('TempFile')
 
 
 class strategy_BASE():
+    """封装日线筛选、分钟级买卖信号及订单执行流程。"""
 
     def __init__(self,loopSleep_S,dataEngine,msgEngine,tradeEngine,orderCheck_M):
         '''
-        __init__ 主要用于绑定配置、数据引擎、消息引擎与交易端对象
+        初始化策略执行所需的间隔、数据、消息及交易对象。
 
-        :param loopSleep_S: 循环扫描的随机睡眠时间范围（秒），避免被风控
+        :param loopSleep_S: 扫描间隔的随机休眠范围（秒），用于控制连续数据请求频率
         :param dataEngine: 数据引擎（在 start.py 中创建并传入）
         :param msgEngine: 消息引擎（在 start.py 中创建并传入）
         :param tradeEngine: 交易端对象（在 start.py 中创建并传入）
         :param orderCheck_M: 订单检查的延迟时间（分钟），0或负数表示不进行订单检查
         '''
-        # 共享变量
+        # 实例状态
         self.loopSleep_S = loopSleep_S
         self.dataEngine = dataEngine
         self.msgEngine = msgEngine
@@ -46,12 +43,13 @@ class strategy_BASE():
     # 订单检查函数
     def _orderCheckAfterDelay(self, stockCode, operation, beforeQty, orderAmount):
         '''
-        _orderCheckAfterDelay 主要用于在下单后经过N分钟后检查持仓是否更新，以验证订单是否成功执行
+        延迟复核下单前后的持仓变化；未达到预期时撤销对应委托并清理操作记录。
         
         :param stockCode: 股票代码
         :param operation: 操作类型（Buy/Sell）
         :param beforeQty: 下单前持仓数量
         :param orderAmount: 下单数量
+        :return: 无显式返回值；检查结果通过消息引擎报告
         '''
         # 订单检查
         try:
@@ -133,12 +131,13 @@ class strategy_BASE():
     # 启动订单检查线程
     def _startOrderCheckThread(self, stockCode, operation, beforeQty, orderAmount):
         '''
-        _startOrderCheckThread 主要用于在下单后投递订单检查线程
+        在启用延迟复核时，以守护线程启动订单检查。
 
         :param stockCode: 股票代码
         :param operation: 操作类型（Buy/Sell）
         :param beforeQty: 下单前持仓数量
         :param orderAmount: 下单数量
+        :return: 无显式返回值；复核间隔非正数时不启动线程
         '''
         if self.orderCheck_M <= 0:
             return
@@ -147,10 +146,11 @@ class strategy_BASE():
     # 计算最大可买数量（仓位）
     def _getMaxBuyAmount(self, closePrice, positionCapRatio=1.0):
         '''
-        _getMaxBuyAmount 主要用于计算在当前价格下，依据可用资金和最小交易单位的最大可买数量
+        根据可用资金、当前价格和单票资金上限计算可买股数。
         
         :param closePrice: 当前价格（通常为最新的收盘价）
         :param positionCapRatio: 单票可用资金上限比例，默认 1.0（100% 可用资金）
+        :return: 按每手 100 股向下取整的最大买入股数；价格无效或无可用资金时返回 0
         '''
         
         # 读取资金文件并进行容错转换（避免 '--' 无法转 float）
@@ -182,14 +182,14 @@ class strategy_BASE():
     # 拼接日线与分钟末行（当前 K 线）
     def _mergeDayMinExt(self, stockCode, df_stockDayData, df_stockMinData):
         '''
-        _mergeDayMinExt 将分钟最后一行拼接到日线末尾，供黄线等指标计算
+        将分钟行情的末行并入日线序列，供日频指标纳入盘中数据。
 
         与项目原有做法一致：假设当前分钟 K 线的 open/high/low/close/amount 代表最新行情。
 
         :param stockCode: 股票代码
         :param df_stockDayData: 股票日线数据
         :param df_stockMinData: 股票分钟线数据
-        :return: (df_dayExt, df_minSlice) 拼接后日线、分钟切片
+        :return: ``(df_dayExt, df_minSlice)``，分别为扩展日线和所需字段的分钟数据
         '''
         # 仅保留策略所需列
         df_minSlice = df_stockMinData[['date', 'code', 'open', 'high', 'low', 'close', 'amount']].copy()
@@ -210,10 +210,10 @@ class strategy_BASE():
     # 由 close 序列计算黄线（BBI）
     def _calcYellowLine(self, close):
         '''
-        _calcYellowLine 计算黄线 BBI = (MA3 + MA6 + MA12 + MA24) / 4
+        根据收盘价序列计算 BBI 黄线，即 MA3、MA6、MA12 和 MA24 的算术平均值。
 
         :param close: close 价格数组
-        :return: 黄线数组
+        :return: 与输入序列对应的 BBI 数组
         '''
         close_Ma3 = talib.MA(close, timeperiod=3)
         close_Ma6 = talib.MA(close, timeperiod=6)
@@ -224,14 +224,14 @@ class strategy_BASE():
     # 自买入日以来估算持仓峰值（high）
     def _peakSinceBuy(self, stockCode, buyPrice, buyDate, df_stockDayData, df_stockMinData):
         '''
-        _peakSinceBuy 合并买入日以来的日线 high 与当日分钟 high，得到 peakPrice（用于峰值回撤止损）
+        汇总买入日以来的日线最高价及分钟最高价，估算持仓期峰值。
 
         :param stockCode: 股票代码（预留，便于日志扩展）
         :param buyPrice: 买入成本价
         :param buyDate: 买入日期
         :param df_stockDayData: 股票日线数据
         :param df_stockMinData: 股票分钟线数据
-        :return: peakPrice 持仓期间最高价
+        :return: 不低于买入成本价的持仓期间最高价
         '''
         peakPrice = float(buyPrice)
         buyDateStr = str(buyDate).replace('-', '').replace('/', '')[:8]
@@ -254,8 +254,12 @@ class strategy_BASE():
     # 日内近似 VWAP（仅用 OHLC + amount）
     def _intradayVwap(self, minHigh, minLow, minClose, minAmount):
         '''
-        _intradayVwap 用 typical price 近似成交量，累计计算截至当前 bar 的 VWAP
+        使用 OHLC 推导的典型价格近似成交量，计算截至最新 bar 的日内 VWAP。
 
+        :param minHigh: 分钟最高价序列
+        :param minLow: 分钟最低价序列
+        :param minClose: 分钟收盘价序列
+        :param minAmount: 分钟成交额序列
         :return: 最新 VWAP；无法计算时返回 nan
         '''
         typical = (minHigh + minLow + minClose) / 3.0
@@ -269,10 +273,13 @@ class strategy_BASE():
     # 日线 + 分钟末行拼接后计算黄线（当日最新行情参与日频指标）
     def _yellowFromDayMinExt(self, stockCode, df_stockDayData, df_stockMinData):
         '''
-        _yellowFromDayMinExt 将分钟最后一行拼接到日线末尾，再计算 BBI 黄线
+        将分钟行情末行并入日线序列，并计算最新 BBI 黄线及中间数据。
 
         与原有做法一致：分钟末行 OHLC/amount 代表当日最新一根 K 线，保证日频指标具有盘中时效性。
 
+        :param stockCode: 股票代码
+        :param df_stockDayData: 股票日线数据
+        :param df_stockMinData: 股票分钟线数据
         :return: (latestYellow, yellow_Line, closeExt, df_dayExt, df_minSlice)
                  数据不足时 latestYellow 为 nan，yellow_Line 为 None
         '''
@@ -289,8 +296,11 @@ class strategy_BASE():
     # 分钟级「先回调、再承接」路径（lookback 随已积累 bar 数自适应，全天可监控）
     def _checkMinuteBuyPath(self, minClose, minLow, minHigh):
         '''
-        _checkMinuteBuyPath 验证是否存在可见回调后再反弹的结构
+        检查分钟收盘价和高低价序列中是否先出现回调、后出现反弹。
 
+        :param minClose: 分钟收盘价序列
+        :param minLow: 分钟最低价序列
+        :param minHigh: 分钟最高价序列
         :return: (是否通过, 状态说明)
         '''
         n = len(minClose)
@@ -325,8 +335,11 @@ class strategy_BASE():
     # 分钟量缩后放量（窗口随 bar 数拉伸，早盘 bar 少时自动缩短）
     def _checkMinuteVolumePattern(self, minAmount, minClose, minOpen):
         '''
-        _checkMinuteVolumePattern 回调段缩量、当前阳柱温和放量
+        检查近期回调阶段是否缩量，以及最新 bar 是否温和放量且未大幅上涨。
 
+        :param minAmount: 分钟成交额序列
+        :param minClose: 分钟收盘价序列
+        :param minOpen: 分钟开盘价序列
         :return: (是否通过, 状态说明)
         '''
         n = len(minAmount)
@@ -362,17 +375,18 @@ class strategy_BASE():
 
         return True, 'success'
 
-    # =========== 信号函数 ============
+    # ============ 信号函数 ============
     # 日频买入信号（蓄势 pool：量增价平 + 压缩 + 资金趋势，供次日分钟低位买）
     def _isDayBuySignal(self,stockCode,df_stockDayData):
 
         '''
-        _isDayBuySignal 主要用于判断单只股票是否进入日线蓄势 pool
+        判断单只股票是否满足日线蓄势筛选条件。
 
         逻辑要点：以 amount 领先、价格未大涨为主，不用 KDJ/均线金叉等滞后确认。
 
         :param stockCode: 股票代码
         :param df_stockDayData: 股票日线数据（date/code/open/high/low/close/amount）
+        :return: ``(是否通过, 状态说明)``
         '''
         # 初始化状态
         status = 'success'
@@ -432,7 +446,7 @@ class strategy_BASE():
     # 分钟买入信号（低位承接：日内路径 + VWAP + 日线黄线 + 量结构）
     def _isMinBuySignal(self,stockCode,df_stockDayData,df_stockMinData):
         '''
-        _isMinBuySignal 主要用于判断是否满足分钟线低位承接买入
+        综合日内位置、VWAP、BBI 黄线、回调反弹路径及成交额结构判断买入信号。
 
         充分利用分钟序列：日内高低区间、回调-反弹路径、VWAP、伸缩窗口量结构；
         黄线等日频指标在「日线 + 分钟末行」拼接序列上计算，保持盘中时效性；
@@ -441,6 +455,7 @@ class strategy_BASE():
         :param stockCode: 股票代码
         :param df_stockDayData: 股票日线数据
         :param df_stockMinData: 股票分钟线数据
+        :return: ``(是否通过, 状态说明)``
         '''
         # 初始化状态
         status = 'success'
@@ -516,7 +531,7 @@ class strategy_BASE():
     # 分钟卖出信号（峰值回撤止损 + 分钟序列恶化结构；无固定止盈）
     def _isMinSellSignal(self,stockCode,df_stockDayData,df_stockMinData):
         '''
-        _isMinSellSignal 主要用于判断是否满足分钟线卖出信号
+        根据持仓峰值回撤及分钟级量价结构判断是否触发卖出信号。
 
         出场：① 自 peakPrice 回撤超阈值；② 浮盈后分钟序列恶化
         （连续放量阴线 / 多 bar 量价背离 / 破拼接黄线 / 跌破 VWAP）。
@@ -525,6 +540,7 @@ class strategy_BASE():
         :param stockCode: 股票代码
         :param df_stockDayData: 股票日线数据
         :param df_stockMinData: 股票分钟线数据
+        :return: ``(是否触发卖出, 状态说明)``
         '''
         # 初始化状态
         status = 'success'
@@ -626,13 +642,15 @@ class strategy_BASE():
         # 不满足卖出条件
         return False, status
 
-    # =========== 任务函数 ============
+    # ============ 任务函数 ============
     # 扫描满足日线买入信号的股票
     def scan_allDayBuyStock(self):
         '''
-        scan_allDayBuyStock 主要用于扫描所有满足日线蓄势条件的股票，并将结果保存到 CSV 文件中
+        扫描股票池中的日线候选，应用市场广度门控并保存分类结果。
 
         扫描结束后执行广度门控：系统性差市或过热时清空当日 pool，不凑 TopN。
+
+        :return: ``(df_Buy, df_Pass, df_Error)``，分别为通过、未通过和发生错误的股票记录
         '''
         # 初始化列表
         ls_Buy = []
@@ -698,7 +716,7 @@ class strategy_BASE():
             finally:
                 # 打印进度
                 print(self.msgEngine.formatMsg("bar", f"{index + 1}/{len(df_allStock)} = {stockCode} - {stockName}", [status,'scan_allDayBuyStock'],notSend=True))
-                # 随机睡眠，模拟人类操作，避免被风控
+                # 按配置区间随机休眠，控制连续行情请求频率
                 time.sleep(random.uniform(self.loopSleep_S[0], self.loopSleep_S[1]))
 
         # 广度门控（无需指数：统计全市场通过率与入 pool 票 median 1 日涨幅，差日清空 pool）
@@ -732,9 +750,10 @@ class strategy_BASE():
     # 扫描满足分钟线买入信号的股票
     def taskMinBuy(self,df_dayBuy = pd.DataFrame()):
         '''
-        taskMinBuy 主要用于扫描满足分钟线买入信号的股票，并执行买入操作
+        对日线候选执行分钟级买入筛选及委托，并汇总处理结果。
 
         :param df_dayBuy: 满足日线买入信号的股票列表
+        :return: ``(df_Buy, df_Pass, df_Error)``，分别为买入、跳过和错误记录
         '''
 
         # 未传入满足日线买入信号的股票列表 尝试从上个交易日扫描结果的CSV文件中读取
@@ -832,7 +851,7 @@ class strategy_BASE():
             finally:
                 # 打印进度
                 print(self.msgEngine.formatMsg("bar", f"{index + 1}/{len(df_dayBuy)} = {stockCode} - {stockName}", [status,'taskMinBuy'],notSend=True))
-                # 随机睡眠，模拟人类操作，避免被风控
+                # 按配置区间随机休眠，控制连续行情请求频率
                 time.sleep(random.uniform(self.loopSleep_S[0], self.loopSleep_S[1]))
         
         # 转化为DataFrame
@@ -845,9 +864,10 @@ class strategy_BASE():
     # 扫描满足分钟线卖出信号的股票
     def taskMinSell(self,df_daySell = pd.DataFrame()):
         '''
-        taskMinSell 主要用于扫描满足分钟线卖出信号的股票，并执行卖出操作
+        对当前持仓执行分钟级卖出筛选及委托，并汇总处理结果。
 
         :param df_daySell: 目前持仓的股票
+        :return: ``(df_Sell, df_Pass, df_Error)``，分别为卖出、跳过和错误记录
         '''
         # 未传入满足日线卖出信号的股票列表 尝试从上个交易日扫描结果的CSV文件中读取
         if len(df_daySell) < 1:
@@ -967,7 +987,7 @@ class strategy_BASE():
             finally:
                 # 打印进度
                 print(self.msgEngine.formatMsg("bar", f"{index + 1}/{len(df_daySell)} = {stockCode} - {stockName}", [status,'taskMinSell'],notSend=True))
-                # 随机睡眠，模拟人类操作，避免被风控
+                # 按配置区间随机休眠，控制连续行情请求频率
                 time.sleep(random.uniform(self.loopSleep_S[0], self.loopSleep_S[1]))
         
         # 转化为DataFrame   
@@ -976,4 +996,3 @@ class strategy_BASE():
         df_Error = pd.DataFrame(ls_Error, columns=['date','datetime', 'close', 'code', 'name','marketName','marketNum','errorMsg','amount', 'operation'])
 
         return df_Sell,df_Pass,df_Error
-

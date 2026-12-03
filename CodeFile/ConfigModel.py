@@ -1,11 +1,6 @@
 # WenJing（问荆）— 加密配置文件（autoTrade.json）读写
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
 
 import base64
 import json
@@ -19,11 +14,15 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 # 配置文件引擎类
 class config_BASE():
+    """负责加密配置文件的加载、解密与保存。"""
+
     def __init__(self, cfg_path=None):
         '''
-        __init__ 主要用于绑定配置文件路径与密文相关常量
+        初始化配置文件路径及加密格式参数。
+
+        :param cfg_path: 配置文件路径；省略时使用当前模块目录下的 autoTrade.json。
         '''
-        # 共享变量
+        # 实例状态
         self._lastPassword = None
         self._magicV1 = b"ATENC1"
         self._saltLen = 16
@@ -39,10 +38,11 @@ class config_BASE():
     # 从口令与盐派生 Fernet 密钥
     def _deriveFernetKey(self, password, salt):
         '''
-        _deriveFernetKey 主要用于 PBKDF2 派生 Fernet 密钥
+        使用 PBKDF2-HMAC-SHA256 根据口令和盐派生 Fernet 密钥。
 
         :param password: 口令
-        :param salt: 盐
+        :param salt: 随机盐字节串
+        :return: Fernet 所需的 URL-safe Base64 编码密钥
         '''
         # 创建 PBKDF2 对象
         kdf = PBKDF2HMAC(
@@ -56,9 +56,10 @@ class config_BASE():
     # 判断指定路径是否为 v1 密文文件
     def _isEncryptedFile(self, cfg_path=None):
         '''
-        _isEncryptedFile 主要用于判断路径是否为 v1 密文
+        判断指定文件是否包含 WenJing v1 加密格式的标识头。
 
         :param cfg_path: 配置文件路径
+        :return: 文件存在且标识头匹配时为 True，否则为 False
         '''
         # 获取配置文件路径
         path = Path(cfg_path) if cfg_path is not None else self.cfg_path
@@ -74,10 +75,13 @@ class config_BASE():
     # 加载配置
     def load(self, password, cfg_path=None):
         '''
-        load 主要用于从密文文件加载配置字典
+        校验并解密配置文件，将 UTF-8 JSON 内容解析为配置字典。
         
         :param password: 口令
-        :param cfg_path: 配置文件路径
+        :param cfg_path: 配置文件路径；省略时使用实例绑定的路径
+        :return: 解密并解析后的配置对象
+        :raises FileNotFoundError: 配置文件不存在时抛出
+        :raises ValueError: 口令为空、文件格式无效、解密失败或 JSON 无效时抛出
         '''
         # 校验口令（去除粘贴/终端带入的换行，避免误派生密钥）
         if password is None:
@@ -120,11 +124,13 @@ class config_BASE():
     # 将配置字典加密写入磁盘
     def saveEncrypted(self, data, password, cfg_path=None):
         '''
-        saveEncrypted 主要用于将字典加密写入磁盘
+        将配置对象序列化为 JSON、加密后写入指定文件。
         
         :param data: 配置字典
         :param password: 口令
-        :param cfg_path: 配置文件路径
+        :param cfg_path: 配置文件路径；省略时使用实例绑定的路径
+        :return: 写入成功时返回 True
+        :raises ValueError: 口令为空时抛出
         '''
         # 校验口令
         if password is None or str(password).strip("\r\n\t ") == "":

@@ -1,11 +1,6 @@
 # WenJing（问荆）— 消息格式化、日志与飞书发送
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
 
 import json
 import time
@@ -15,6 +10,8 @@ from pathlib import Path
 
 # 消息引擎类
 class msg_BASE:
+    """统一格式化运行消息，并按配置写入日志或发送至飞书。"""
+
     def __init__(
         self,
         msgEngineType,
@@ -26,7 +23,7 @@ class msg_BASE:
         writeLog: bool = False,
     ):
         """
-        __init__ 初始化消息引擎
+        初始化消息引擎及其发送、日志配置。
 
         :param msgEngineType: 消息引擎类型
         :param sendMsg: 是否尝试发送到飞书
@@ -48,12 +45,13 @@ class msg_BASE:
     # 统一化文字格式
     def formatMsg(self, msgCode, overallText="None", object=None,notSend=False):
         """
-        formatMsg 主要用于统一化文字格式
+        按消息类型生成带时间、来源和详情的统一文本。
 
         :param msgCode: 信息代码
         :param overallText: 总体描述文字
         :param object: 细节信息对象。若为 Error 则传捕获对象；若为一般信息则传入列表 [信息, 函数]
         :param notSend: 是否强制不发送。强制禁止遍历中的各个状态信息发送。
+        :return: 格式化后的消息文本；格式化异常时由错误处理分支输出诊断信息
         """
         try:
             # 获取当前时间
@@ -115,9 +113,10 @@ class msg_BASE:
     # 发送消息
     def _sendMsg(self, formatted_text):
         '''
-        _sendMsg 根据消息引擎类型发送消息
+        根据配置的消息引擎类型分派发送请求。
         
         :param formatted_text: 发送文本
+        :return: 具体发送适配器返回的结果；引擎不受支持或发生异常时不返回发送结果
         '''
         try:
             # 根据引擎类型分发
@@ -133,10 +132,11 @@ class msg_BASE:
     # 发送飞书消息
     def _sendMsg_LARK(self, text, chat_id=None):
         '''
-        _sendMsg_LARK 通过AppBot发送文本消息到飞书
+        使用飞书服务端接口向目标会话发送文本消息。
         
         :param text: 发送的消息文本
         :param chat_id: 目标群 chat_id；若为空，则使用配置中的 notify.defaultChatId
+        :return: 请求成功时为 True，校验失败或发送失败时为 False
         '''
         try:
             
@@ -204,7 +204,7 @@ class msg_BASE:
     # 写入日志
     def _writeLog(self, text: str):
         '''
-        _writeLog 主要用于将文本写入日志文件
+        在启用日志时，将消息追加到当前日期对应的日志文件。
         
         :param text: 写入的文本
         '''

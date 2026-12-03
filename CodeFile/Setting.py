@@ -1,14 +1,6 @@
 # WenJing（问荆）— 加密配置文件（autoTrade.json）交互式编辑入口
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
-
-# CodeFile 目录下运行: python Setting.py。支持中文/English；环境变量 WENJING_LANG=zh|en。
-# 主菜单项 3「全量逐项填写」按 trade→msg→data→strategy→start 自上而下询问；0 为退出，6 为保存并退出。
 
 import copy
 import getpass
@@ -20,12 +12,12 @@ from pathlib import Path
 import ConfigModel
 
 
-# ---------- 默认配置骨架（与 Start.py 各模块读取的键保持一致） ----------
+# ============ 默认配置骨架（与 Start.py 各模块读取的键保持一致） ============
 def _defaultConfig():
     '''
-    _defaultConfig 主要用于生成解密后的默认配置字典骨架
+    创建各运行模块使用的初始配置结构。
 
-    :return: 默认配置 dict
+    :return: 含 trade、msg、data、strategy 和 start 分组的默认配置字典
     '''
     return {
         "trade": {
@@ -61,7 +53,7 @@ def _defaultConfig():
     }
 
 
-# ---------- 字段元数据（类型, 中文说明, 英文说明） ----------
+# ============ 字段元数据（类型、中文说明、英文说明） ============
 FIELD_META = {
     "trade": {
         "filePath": ("str", "国泰海通客户端主程序路径", "Path to GTHT trading client executable"),
@@ -264,9 +256,9 @@ UI = {
 # ============ 模块级辅助函数 ============
 def _promptLang():
     '''
-    _promptLang 主要用于解析界面语言（环境变量优先，其次交互选择）
+    按环境变量或交互输入确定界面语言。
 
-    :return: "zh" 或 "en"
+    :return: ``zh`` 或 ``en``；非交互输入结束时默认为 ``zh``
     '''
     env = (os.environ.get("WENJING_LANG") or "").strip().lower()
     if env in ("zh", "cn", "chinese"):
@@ -284,11 +276,11 @@ def _promptLang():
 
 def _sectionKeysOrdered(section, data):
     '''
-    _sectionKeysOrdered 主要用于返回某分组下字段遍历顺序（元数据顺序 + 其余键字母序）
+    按字段元数据顺序及其余键的字母顺序生成分组字段列表。
 
     :param section: 分组名
     :param data: 完整配置字典
-    :return: 键名列表
+    :return: 字段名列表
     '''
     metaKeys = list(FIELD_META.get(section, {}).keys())
     seen = set(metaKeys)
@@ -299,12 +291,12 @@ def _sectionKeysOrdered(section, data):
 # ============ 配置交互类 ============
 class setting_BASE():
     '''
-    setting_BASE 主要用于绑定配置路径、解密后字典与交互编辑流程（命名对齐 Start.py 中 configSetting）
+    管理配置文件的加载、交互式编辑、敏感值展示及加密保存。
     '''
 
     def __init__(self, cfgPath, lang):
         '''
-        __init__ 主要用于绑定配置文件路径与界面语言
+        初始化配置文件路径、配置引擎及交互状态。
 
         :param cfgPath: autoTrade.json 路径（Path 或可转 Path 的对象）
         :param lang: "zh" 或 "en"
@@ -321,18 +313,20 @@ class setting_BASE():
     # ============ 辅助函数 ============
     def _uiText(self, key):
         '''
-        _uiText 主要用于按当前语言取界面文案
+        根据当前界面语言获取对应的文案。
 
         :param key: UI 字典键名
+        :return: 匹配的文案；未定义时返回键名本身
         '''
         return UI.get(self.lang, UI["zh"]).get(key, key)
 
     def _deepMerge(self, base, overlay):
         '''
-        _deepMerge 主要用于将 overlay 递归合并进 base（就地修改 base）
+        将覆盖配置递归合并到基础配置中，并就地修改基础字典。
 
         :param base: 基底 dict
         :param overlay: 覆盖 dict
+        :return: 无；合并结果写入 ``base``
         '''
         for k, v in overlay.items():
             if k in base and isinstance(base[k], dict) and isinstance(v, dict):
@@ -342,7 +336,7 @@ class setting_BASE():
 
     def _ensureStructure(self):
         '''
-        _ensureStructure 主要用于将已加载配置合并进默认骨架，补全新增键
+        将已加载配置合并至默认结构，以补齐新增分组和字段。
         '''
         base = _defaultConfig()
         self._deepMerge(base, self.configSetting)
@@ -350,9 +344,9 @@ class setting_BASE():
 
     def _maskConfig(self):
         '''
-        _maskConfig 主要用于生成敏感字段掩码后的配置副本（用于展示）
+        深拷贝当前配置，并掩码处理其中的敏感字段。
 
-        :return: 深拷贝后的 dict
+        :return: 不包含明文密码和应用密钥的配置副本
         '''
         out = copy.deepcopy(self.configSetting)
         if "trade" in out and isinstance(out["trade"], dict):
@@ -365,10 +359,10 @@ class setting_BASE():
 
     def _parseBool(self, raw):
         '''
-        _parseBool 主要用于解析布尔输入；空串表示未输入
+        按当前界面语言解析布尔值输入。
 
         :param raw: 用户输入字符串
-        :return: True / False / None（未识别或空）
+        :return: True、False；输入为空或无法识别时返回 None
         '''
         s = raw.strip().lower()
         if s == "":
@@ -387,9 +381,11 @@ class setting_BASE():
 
     def _parseListStr(self, raw):
         '''
-        _parseListStr 主要用于解析字符串列表（JSON 数组或逗号分隔）
+        将 JSON 数组或逗号分隔的文本解析为字符串列表。
 
         :param raw: 用户输入
+        :return: 去除首尾空白后的字符串列表
+        :raises ValueError: JSON 输入不是数组时抛出
         '''
         raw = raw.strip()
         if not raw:
@@ -403,9 +399,11 @@ class setting_BASE():
 
     def _parseLoopPair(self, raw):
         '''
-        _parseLoopPair 主要用于解析 loopSleep_S 的两个浮点数
+        将逗号分隔的输入解析为两个浮点数。
 
         :param raw: 用户输入，如 0,5
+        :return: 由最小值和最大值组成的二元素浮点数列表
+        :raises ValueError: 输入项数量不是 2 时抛出
         '''
         raw = raw.strip()
         parts = [p.strip() for p in raw.replace("，", ",").split(",")]
@@ -415,12 +413,14 @@ class setting_BASE():
 
     def _editValue(self, section, key, current, meta):
         '''
-        _editValue 主要用于单字段交互编辑并返回新值（可与原值相同）
+        根据字段元数据读取并转换用户输入，返回待写入的字段值。
 
         :param section: 分组名
         :param key: 字段名
         :param current: 当前值
         :param meta: FIELD_META 元组或 None
+        :return: 按字段类型转换后的值；空输入或密钥确认不匹配时返回当前值
+        :raises ValueError: 布尔、数值或列表输入无法解析时抛出
         '''
         typ = meta[0] if meta else "str"
 
@@ -485,9 +485,11 @@ class setting_BASE():
     # ============ 主要函数 ============
     def loadOrCreate(self):
         '''
-        loadOrCreate 主要用于首次启动时根据文件是否存在加载密文或创建默认骨架（仅内存，不落盘直至保存）
+        加载已有加密配置，或为新配置初始化默认模板。
 
-        :return: 成功 True；失败 False
+        新建模板仅保存在内存中，只有执行保存操作后才写入磁盘。
+
+        :return: 加载或初始化成功时为 True，否则为 False
         '''
         if not self.cfgPath.is_file():
             print(self._uiText("missing_file"))
@@ -511,9 +513,11 @@ class setting_BASE():
 
     def _readPasswordTwice(self, prompt=None):
         '''
-        _readPasswordTwice 主要用于两次输入口令并校验一致
+        两次读取口令并验证一致性及非空条件。
 
         :param prompt: 第一次提示语，默认解密提示
+        :return: 用户确认的口令
+        :raises ValueError: 两次输入不一致或口令为空时抛出
         '''
         p1 = getpass.getpass(prompt or self._uiText("pass_decrypt"))
         p2 = getpass.getpass(self._uiText("pass_confirm"))
@@ -525,10 +529,10 @@ class setting_BASE():
 
     def editSection(self, section):
         '''
-        editSection 主要用于交互编辑单个分组下的字段
+        逐字段显示并编辑指定配置分组。
 
         :param section: trade/msg/data/strategy/start
-        :return: 是否修改过配置
+        :return: 至少一个字段发生变化时为 True
         '''
         metaMap = FIELD_META.get(section, {})
         keys = list(self.configSetting.get(section, {}).keys())
@@ -576,9 +580,9 @@ class setting_BASE():
 
     def fullWalkthrough(self):
         '''
-        fullWalkthrough 主要用于按 SECTION_ORDER 自上而下逐项覆写配置
+        按 SECTION_ORDER 顺序逐项询问并更新所有配置字段。
 
-        :return: 是否发生过修改
+        :return: 至少一个字段发生变化时为 True；用户取消或未修改时为 False
         '''
         print(self._uiText("wizard_intro"))
         try:
@@ -625,9 +629,9 @@ class setting_BASE():
 
     def runInteractive(self):
         '''
-        runInteractive 主要用于主菜单循环直至保存退出或放弃退出
+        运行配置编辑主菜单，直至用户保存并退出或确认放弃修改。
 
-        :return: 进程退出码 0/1
+        :return: 正常退出时为 0
         '''
         self._ensureStructure()
         if self.newFilePending:
@@ -706,7 +710,7 @@ class setting_BASE():
 
 def main():
     '''
-    main 主要用于解析参数、创建 setting_BASE 并进入交互循环
+    解析命令行参数，初始化配置编辑器并运行交互流程。
 
     :return: 退出码
     '''

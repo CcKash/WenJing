@@ -1,11 +1,6 @@
 # WenJing（问荆）— 程序入口、定时调度与买卖监控任务
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
 
 import getpass
 from pathlib import Path
@@ -27,8 +22,9 @@ import pandas as pd
 # 清理TempFile目录函数（保留最近 N 天文件，默认 3 天，传入非正数则不执行清理）
 def _cleanTempFiles(saveTemp_D: int = 3):
     """
-    _cleanTempFiles 用于清理 TempFile 目录，仅保留最近 N 天文件
-    :param saveTemp_D: 保留天数，默认 3 天，传入非正数则不执行清理
+    按文件修改时间清理当前工作目录下 ``TempFile`` 中过期的普通文件。
+
+    :param saveTemp_D: 保留天数，默认 3 天；传入非正数时不执行清理
     """
     try:
         # 尝试清理
@@ -78,7 +74,7 @@ def _cleanTempFiles(saveTemp_D: int = 3):
 # 初始化函数
 def initialize():
     '''
-    initialize 主要用于初始化全局变量与引擎对象
+    读取并解密运行配置，创建各引擎实例并准备运行目录。
     '''
     # 声明全局变量
     global configSetting, configEngine, dataEngine, msgEngine, tradeEngine, strategyEngine, startConfigSetting
@@ -144,7 +140,7 @@ def initialize():
 # 日线买入扫描任务（扫描A股全量） 
 def taskScanDayBuy():
     '''
-     taskScanDayBuy 主要用于扫描日线买入股票
+    在交易日检查日线买入候选，并报告扫描结果。
     '''
     # 交易日00：05启动
     try:
@@ -170,7 +166,9 @@ def taskScanDayBuy():
 # 分钟线买入监控任务（扫描日监控股票）
 def taskBuy():
     '''
-     taskBuy 主要用于分钟线买入监控任务
+    在交易日循环执行分钟级买入监控，并记录买入操作。
+
+    监控在收市后结束；午间非交易时段按配置间隔等待后继续。
     '''
     # 交易日09：30启动
     try:
@@ -262,7 +260,9 @@ def taskBuy():
 # 分钟线卖出监控任务（扫描持仓股票）
 def taskSell():
     '''
-    taskSell 主要用于分钟线卖出监控任务
+    在交易日循环执行分钟级卖出监控，并记录卖出操作。
+
+    监控在收市后结束；午间非交易时段按配置间隔等待后继续。
     '''
     # 交易日09：30启动
     try:
@@ -344,7 +344,7 @@ def taskSell():
 # 设置定时任务
 def scheduleTask():
     '''
-    scheduleTask 主要用于设置定时任务
+    注册日线扫描、分钟买卖监控和临时文件清理的每日定时任务。
     '''
     # 多线程执行扫描任务
     # 每个交易日早上00：05启动扫描所有日频股票代码
@@ -358,7 +358,7 @@ def scheduleTask():
 # 启动调度器线程   
 def run_scheduler():
     '''
-    run_scheduler 主要用于启动调度器线程
+    持续轮询调度器并执行已到期的任务。
     '''
     while True:
         schedule.run_pending()
@@ -366,6 +366,7 @@ def run_scheduler():
 
 # ============ 主函数 ============
 def main():
+    """初始化运行环境、启动交易客户端及后台调度和消息服务。"""
     # 初始化全局变量和对象
     initialize()
 

@@ -1,11 +1,6 @@
 # WenJing（问荆）— 飞书指令机器人（长连接与命令分发）
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
 
 import json
 import threading
@@ -15,6 +10,8 @@ import lark_oapi as lark
 
 # 机器人基类
 class bot_BASE:
+    """提供指令解析、后台串行执行及交易端命令分发能力。"""
+
     def __init__(
         self,
         msgEngine,
@@ -29,7 +26,7 @@ class bot_BASE:
         taskMinSell=None,
     ):
         '''
-        __init__ 主要用于绑定配置、消息引擎与交易端对象
+        初始化消息、交易端、访问控制及可手动触发的任务。
 
         :param msgEngine: 消息格式化/发送器
         :param tradeEngine: 交易端对象
@@ -42,7 +39,7 @@ class bot_BASE:
         :param taskMinBuy: 手动触发分钟买入监控任务（callable）
         :param taskMinSell: 手动触发分钟卖出监控任务（callable）
         '''
-        # 共享变量
+        # 实例状态
         self.msgEngine = msgEngine
         self.tradeEngine = tradeEngine
         self.appId = appId or ""
@@ -63,7 +60,7 @@ class bot_BASE:
     # 投递消息到后台
     def submit(self, text):
         '''
-        submit 主要用于将消息投递到后台串行执行（长连接回调需快速返回，故只投递不阻塞）
+        将消息提交至单工作线程队列，避免在长连接回调中同步处理指令。
 
         :param text: 消息文本
         '''
@@ -72,7 +69,7 @@ class bot_BASE:
     # 处理命令
     def handleCommand(self, text) -> None:
         '''
-        handleCommand 主要用于根据消息内容解析并执行对应指令，未识别则回传提示。
+        根据消息内容识别并执行受支持的查询、更新或任务指令；未识别时发送提示。
         若配置中 commandPrefix 非空，则仅处理以前缀开头的消息，剥离前缀后再匹配指令；
         若前缀为空字符串，则不对消息作前缀约束。
 
@@ -131,10 +128,9 @@ class bot_BASE:
     # 串行执行
     def _run(self, text) -> None:
         '''
-        _run 主要用于在加锁下串行执行 handle_Command，异常时打印并回传飞书
+        在互斥锁保护下调用命令处理器，并记录处理异常。
 
         :param text: 消息文本
-        :param meta: 消息元信息
         '''
         # 加锁
         with self._lock:
@@ -147,13 +143,13 @@ class bot_BASE:
 
 # 飞书机器人类
 class bot_LARK(bot_BASE):
+    """将飞书长连接事件转换为基类可处理的指令消息。"""
 
     # ============ 功能函数 ============
     # 启动飞书机器人
     def run(self):
         '''
-        run 主要用于根据配置启动飞书长连接、注册消息回调并监听群聊指令
-
+        注册群聊消息回调并启动飞书长连接客户端。
         '''
         try:
             # 校验 app 凭证
@@ -183,7 +179,7 @@ class bot_LARK(bot_BASE):
     # 解析飞书消息
     def _parseTextMessage(self, content: str):
         '''
-        _parseTextMessage 主要用于从飞书 message.content（JSON 字符串）解析出纯文本
+        从飞书消息内容中提取文本；内容不是有效 JSON 时回退为原始字符串。
 
         :param content: 飞书消息 content 字符串
         :return: 解析后的纯文本
@@ -195,7 +191,7 @@ class bot_LARK(bot_BASE):
     # 群聊消息回调
     def _onGroupMessage(self, data: lark.im.v1.P2ImMessageReceiveV1):
         '''
-        _onGroupMessage 主要用于处理飞书群聊消息事件（解析、黑名单过滤后投递给基类处理命令）
+        解析群聊事件并应用 @ 提及及黑名单筛选，再将消息提交至基类队列。
 
         :param data: 飞书 P2 群聊消息事件
         '''
@@ -244,7 +240,7 @@ def main(
     taskMinSell=None,
 ):
     '''
-    main 主要用于根据消息配置、消息对象与交易端对象，创建并启动对应类型的指令 bot
+    根据消息引擎类型创建并启动对应的指令机器人。
 
     :param msgEngine: 消息格式化/发送器
     :param tradeEngine: 交易端对象
@@ -257,6 +253,7 @@ def main(
     :param taskScanDayBuy: 手动触发日线扫描任务（callable）
     :param taskMinBuy: 手动触发分钟买入监控任务（callable）
     :param taskMinSell: 手动触发分钟卖出监控任务（callable）
+    :return: 函数无显式返回值
     '''
     try:
         # 校验消息引擎类型

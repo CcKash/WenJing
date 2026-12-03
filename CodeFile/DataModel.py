@@ -1,11 +1,6 @@
 # WenJing（问荆）— 行情、交易日历与通达信数据接口
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
 
 import akshare as ak
 import baostock as bs
@@ -27,10 +22,11 @@ import json
 
 # 数据引擎基类
 class data_BASE():
+    """统一封装股票代码、交易日历及多来源行情数据访问。"""
 
     def __init__(self,tdxIp,tdxPort,msgEngine,configEngine=None):
         '''
-        __init__ 主要用于绑定配置、数据引擎、消息引擎与交易端对象
+        初始化数据接口，并建立通达信行情连接。
 
         :param tdxIp: 通达信服务器IP
         :param tdxPort: 通达信服务器端口
@@ -47,7 +43,9 @@ class data_BASE():
     # 获取所有股票代码信息
     def getAllCode(self):
         '''
-        getAllCode 主要用于获取所有股票代码信息
+        获取 A 股代码与名称，并补充市场名称和市场编号。
+
+        :return: 股票信息 DataFrame；数据源和本地缓存均不可用时返回空 DataFrame
         '''
         # 尝试获取所有股票代码信息
         try:
@@ -108,12 +106,13 @@ class data_BASE():
     # 获取历史数据
     def getHistData(self,stockCode,sDate,eDate,adjust):
         '''
-        getHistData 主要用于获取历史数据
+        按新浪、腾讯、BaoStock 的顺序获取并标准化历史日线数据。
 
         :param stockCode: 股票代码
         :param sDate: 开始日期
         :param eDate: 结束日期
         :param adjust: 复权类型
+        :return: 标准化后的行情 DataFrame；各数据源均无有效结果时返回空 DataFrame
         '''
 
         # 单只拉取超时秒数（接口无内置 timeout，HTTP 挂起时需主动放弃以免拖死全市场扫描）
@@ -150,9 +149,10 @@ class data_BASE():
     # 获取实时数据
     def getNowData(self,ls_stockCode):
         '''
-        getNowData 主要用于获取实时数据
+        通过通达信接口获取指定股票的最新行情。
 
         :param ls_stockCode: 股票代码列表
+        :return: 实时行情 DataFrame；接口异常时返回空 DataFrame
         '''
         try:
             # 获取多只股票实时数据
@@ -171,9 +171,10 @@ class data_BASE():
     # 获取分钟数据
     def getMinData(self,stockCode):
         '''
-        getMinData 主要用于获取分钟数据
+        通过通达信接口获取指定股票的分钟行情，并统一字段及数值格式。
 
         :param stockCode: 股票代码
+        :return: 分钟行情 DataFrame；接口异常时返回空 DataFrame
         '''
     
         # 市场编号映射
@@ -212,9 +213,10 @@ class data_BASE():
     # 获取最近交易日
     def getLastTradeDate(self,index = -1):
         '''
-        getLastTradeDate 主要用于获取最近交易日
+        从交易日历中按索引取得不晚于今天的交易日。
 
-        :param index: 索引
+        :param index: 交易日序列索引；默认 -1 表示最近一个交易日
+        :return: YYYYMMDD 格式的交易日字符串
         '''
         df_tradeDate = self.getCalendarTradeDate()
         today = datetime.datetime.today().date()
@@ -225,7 +227,9 @@ class data_BASE():
     # 获取交易日历
     def getCalendarTradeDate(self):
         '''
-        getCalendarTradeDate 主要用于获取交易日历
+        获取交易日历；远端请求失败时尝试读取本地缓存。
+
+        :return: ``trade_date`` 列为 ``datetime.date`` 的 DataFrame；不可用时返回空 DataFrame
         '''
         # 尝试获取所有股票代码信息
         try:
@@ -251,16 +255,17 @@ class data_BASE():
         df_tradeDate['trade_date'] = pd.to_datetime(df_tradeDate['trade_date']).dt.date
         return df_tradeDate
     
-    # ============ 接口函数 ============
+    # ============ 数据源接口 ============
     # akshare新浪接口
     def _tryAK_SN(self,stockCode,sDate,eDate,adjust):
         '''
-        _tryAK_SN 主要用于获取akshare新浪接口数据
+        调用 AkShare 新浪接口读取历史日线数据。
 
         :param stockCode: 股票代码
         :param sDate: 开始日期
         :param eDate: 结束日期
         :param adjust: 复权类型
+        :return: 包含日期、代码、OHLC 及成交额的 DataFrame；请求失败时返回空 DataFrame
         '''
         try:
             # 获取akshare新浪接口数据
@@ -281,12 +286,13 @@ class data_BASE():
     # akshare腾讯接口
     def _tryAK_TX(self,stockCode,sDate,eDate,adjust):
         '''
-        _tryAK_TX 主要用于获取akshare腾讯接口数据
+        调用 AkShare 腾讯接口读取历史日线数据。
 
         :param stockCode: 股票代码
         :param sDate: 开始日期
         :param eDate: 结束日期
         :param adjust: 复权类型
+        :return: 包含日期、代码、OHLC 及成交额的 DataFrame；请求失败时返回空 DataFrame
         '''
         try:
             # 获取akshare腾讯接口数据
@@ -305,12 +311,13 @@ class data_BASE():
     # baostock接口
     def _tryBS(self,stockCode,sDate,eDate,adjust):
         '''
-        _tryBS 主要用于获取baostock接口数据
+        调用 BaoStock 接口读取历史日线数据，并转换代码、日期和复权参数格式。
 
         :param stockCode: 股票代码
         :param sDate: 开始日期
         :param eDate: 结束日期
         :param adjust: 复权类型
+        :return: 包含日期、代码、OHLC 及成交额的 DataFrame；请求失败时返回空 DataFrame
         '''
         # 转换股票代码
         stockCode = stockCode[:2] + '.' +stockCode[2:]
@@ -355,6 +362,17 @@ class data_BASE():
             bs.logout()
     # 通达信接口（只能获取未复权数据，未解决复权问题）
     def _tryTDX(self,stockCode,sDate,eDate,adjust):
+        '''
+        通过通达信接口读取指定区间的日线数据。
+
+        当前接口仅提供未复权行情；复权参数暂不参与数据转换。
+
+        :param stockCode: 带市场前缀的股票代码
+        :param sDate: YYYYMMDD 格式的开始日期
+        :param eDate: YYYYMMDD 格式的结束日期
+        :param adjust: 复权类型（当前未使用）
+        :return: 行情 DataFrame；请求失败时返回空 DataFrame
+        '''
         # 市场编号映射
         dict_marketMap = {
             'sz':0,
@@ -403,12 +421,13 @@ class data_BASE():
     # 带超时数据拉取
     def _fetchWithTimeout(self, fetchFunc, timeoutSec, stockCode="", sourceLabel=""):
         '''
-        _fetchWithTimeout 主要用于在独立线程中拉取行情，超时则视为该数据源失败
+        在工作线程中执行数据请求，并限制调用方等待结果的时长。
 
         :param fetchFunc: 无参 callable，返回 DataFrame
         :param timeoutSec: 超时秒数
         :param stockCode: 股票代码
         :param sourceLabel: 数据源名称
+        :return: 请求返回的 DataFrame；等待超时后返回空 DataFrame
         '''
         with ThreadPoolExecutor(max_workers=1) as ex:
             # 在独立线程执行拉取（主线程可超时中断等待）
@@ -428,9 +447,10 @@ class data_BASE():
     # 数据标准化
     def _standardData(self,df_data):
         '''
-        _standardData 主要用于数据标准化
+        统一行情日期、代码及 OHLC、成交额字段的数据类型和精度。
 
         :param df_data: 数据dataframe
+        :return: 标准化后的 DataFrame；转换失败时返回空 DataFrame
         '''
         try:
             # 统一化序列类型
@@ -454,10 +474,11 @@ class data_BASE():
     # 创建并连接通达信客户端 始终保留 API 实例
     def _createTdxApi(self, ip, port):
         '''
-        _createTdxApi 主要用于创建并连接通达信客户端
+        创建并连接通达信行情客户端；连接失败时尝试更新服务器后重连。
         
         :param ip: 通达信服务器IP
         :param port: 通达信服务器端口
+        :return: 通达信行情 API 实例
         '''
         try:
             # 创建通达信客户端
@@ -478,7 +499,9 @@ class data_BASE():
     # 更新通达信服务器
     def _updateTdxServer(self):
         '''
-        _updateTdxServer 主要用于按实际行情请求耗时选择最快节点并写回配置
+        测试候选通达信节点的行情请求耗时，将最快节点写回配置并替换当前连接。
+
+        :return: 更新成功时为 True，发生异常时为 False
         '''
         try:
             # 初始化可用服务器列表

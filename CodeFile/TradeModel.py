@@ -1,15 +1,11 @@
 # TradeModel — 国泰海通客户端 UI 自动化（Windows / pywinauto）
 # Copyright (C) 2026 CcKash
 #
-# 本文件为 WenJing（问荆）的一部分，可在遵守 GNU 通用公共许可证第三版（GPL-3.0-only）
-# 的条件下再发布或修改；完整条款见仓库根目录 LICENSE（英文）。中文参考译本见
-# LICENSE.zh-CN.md 与 LICENSE.zh-CN.html。
-#
-# SPDX-License-Identifier: GPL-3.0-only
+
 
 import pandas as pd
 import pywinauto
-# windows专属 mac无法导入
+# Windows 专用依赖；非 Windows 环境无法导入本模块。
 import win32con
 import win32gui
 import win32com
@@ -21,10 +17,12 @@ from functools import wraps
 
 # 国泰海通通财交易端自动化类（pywinauto 操控客户端 UI）
 class trade_GTHT():
-    # 连接/启动程序APP
+    """通过 Windows UI 自动化连接并操作国泰海通通财交易客户端。"""
+
+    # 连接或启动交易客户端
     def __init__(self,filePath,userName,passWord,businessDepartment,msgEngine):
         '''
-        __init__ 主要用于连接/启动交易系统
+        初始化客户端连接，并在目标程序未运行时尝试启动。
         
         :param filePath: 国泰海通通财交易端主程序文件路径
         :param userName: 资金账号（普通）
@@ -33,7 +31,7 @@ class trade_GTHT():
         :param msgEngine: 消息引擎对象
         '''
         
-        # 共享变量
+        # 实例状态
         self.userName = userName
         self.passWord = passWord
         self.businessDepartment = businessDepartment
@@ -65,7 +63,7 @@ class trade_GTHT():
     # 登录账户
     def logIn(self):
         '''
-        logIn 主要用于账户登录（登录窗口 - 国泰海通通财）
+        在登录窗口中填写账号及交易凭证，并完成客户端登录流程。
         '''
         # 尝试登录
         try:
@@ -165,7 +163,7 @@ class trade_GTHT():
     # 解锁系统
     def verifyPassword(self):
         '''
-        verifyPassword 主要用于资金密码的验证（锁定窗口 - 国泰海通通财网上交易委托系统）
+        在客户端锁定窗口中验证交易密码并解锁交易系统。
         '''
         # 尝试验证登录
         try:
@@ -204,7 +202,7 @@ class trade_GTHT():
     # 获取主窗口对象
     def getMainTrade(self):
         '''
-        getMainTrade 主要用于获取主交易窗口对象
+        定位并保存交易客户端的主窗口对象。
         '''
         # 获取主交易窗口
         try:
@@ -220,11 +218,10 @@ class trade_GTHT():
             # 无法获取主交易窗口 (ErrorCode 04)
             print(self.msgEngine.formatMsg('error','Unable to access the trading window - ErrorCode 04',e))
             return None
-     # 确认虚拟机环境
     # 确认虚拟机环境
     def confirmVirtualMachine(self):
         '''
-        confirmVirtualMachine 主要用于确认虚拟机环境（避免程序卡在虚拟机确认窗口）
+        处理客户端启动时出现的虚拟机环境确认窗口。
         '''
         # 尝试确认虚拟机环境
         try:
@@ -248,7 +245,7 @@ class trade_GTHT():
     # 获取持仓细节
     def getPosition(self,autoLock = True):
         '''
-        getPosition 主要用于获取当前持仓细节（持仓过多时可能获取不全）
+        从客户端界面读取当前持仓信息。
 
         :param autoLock: 是否自动锁定系统
         '''
@@ -329,7 +326,7 @@ class trade_GTHT():
     # 获取委托细节
     def getOrder(self,autoLock = True):
         '''
-        getOrder 主要用于获取当前委托细节（委托过多时可能获取不全）
+        从客户端界面读取当前委托信息。
 
         :param autoLock: 是否自动锁定系统
         '''
@@ -402,7 +399,7 @@ class trade_GTHT():
     # 获取资金细节
     def getMoney(self,autoLock = True):
         '''
-        getMoney 主要用于获取当前资金细节（由于是人工一一匹配，容错率低）
+        从客户端界面读取账户资金信息。
 
         :param autoLock: 是否自动锁定系统
         '''
@@ -484,7 +481,7 @@ class trade_GTHT():
     # 委托买入
     def orderBuy(self,stockCode,buyPrice,buyAmount,autoLock = True):
         '''
-        orderBuy 主要用于委托买入
+        在客户端买入界面提交指定股票的买入委托。
 
         :param stockCode: 股票代码
         :param buyPrice: 购买价格
@@ -645,7 +642,7 @@ class trade_GTHT():
     # 委托卖出
     def orderSell(self,stockCode,sellPrice,sellAmount,autoLock = True):
         '''
-        orderSell 主要用于委托卖出
+        在客户端卖出界面提交指定股票的卖出委托。
 
         :param stockCode: 股票代码
         :param sellPrice: 卖出价格
@@ -804,7 +801,7 @@ class trade_GTHT():
     # 撤单
     def cancelOrder(self,stockCode,autoLock = True):
         '''
-        cancelOrder 主要用于撤单
+        在客户端委托列表中撤销指定股票的委托。
 
         :param stockCode: 股票代码
         :param autoLock: 是否自动锁定系统
@@ -867,7 +864,7 @@ class trade_GTHT():
     # 锁定系统
     def lockTrade(self):
         '''
-        lockTrade 主要用于锁定系统
+        点击客户端锁屏控件以锁定交易系统。
         '''
         # 尝试锁定系统
         try:
@@ -889,7 +886,7 @@ class trade_GTHT():
     # 更新个人信息
     def updatePersonalInfo(self,autoLock = True):
         '''
-        updatePersonalInfo 主要用于更新个人信息
+        读取持仓、委托和资金信息，并分别写入本地 CSV 文件。
 
         :param autoLock: 是否自动锁定系统
         '''
@@ -906,6 +903,7 @@ class trade_GTHT():
             df_Money = self.getMoney(autoLock=False)
             # 定义原子写入函数
             def _atomicToCsv(df, finalPath: str):
+                """先写入临时文件，再替换目标 CSV，避免读取到未完成文件。"""
                 tmpPath = finalPath + ".tmp"
                 df.to_csv(tmpPath, index=False, encoding='utf-8-sig')
                 os.replace(tmpPath, finalPath)
@@ -927,7 +925,7 @@ class trade_GTHT():
     # 将窗口置前台（并可选最大化）
     def _windowTopMax(self, window, top = True, max = True):
         '''
-        _windowTopMax 主要用于将窗口置前台（并可选最大化）
+        按需将窗口置于前台并最大化。
 
         :param window: 窗口对象
         :param top: 是否置前台
@@ -941,27 +939,27 @@ class trade_GTHT():
             win32gui.SetForegroundWindow(hwnd)
         if max:
             pywinauto.win32functions.ShowWindow(hwnd, win32con.SW_MAXIMIZE)
-    # 自动锁定包装函数
+    # 交易 UI 加锁包装函数
     def _autoLockWrap(self, a_func):
         '''
-        _autoLockWrap 主要用于自动锁定包装函数
+        为交易 UI 操作添加互斥锁，避免并发访问客户端控件。
 
         :param a_func: 函数对象
         '''
-        # 定义自动锁定包装函数
+        # 定义加锁包装函数
         @wraps(a_func)
-        # 定义自动锁定包装函数
         def wrapper(*args, **kwargs):
+            """在交易 UI 互斥锁保护下调用原方法。"""
             # 使用线程锁
             with self._tradeUiLock:
                 # 执行函数
                 return a_func(*args, **kwargs)
         # 返回自动锁定包装函数
         return wrapper
-    # 初始化自动锁定方法
+    # 初始化交易 UI 加锁方法
     def _initAutoLockMethods(self):
         '''
-        _initAutoLockMethods 主要用于初始化自动锁定方法
+        为需要串行访问交易界面的实例方法安装加锁包装器。
         '''
         # 定义需要自动锁定的方法
         ls_guardedMethods = [
